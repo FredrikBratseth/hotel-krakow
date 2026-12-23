@@ -1,6 +1,7 @@
 // Hotel Kraków – liten relé-server. Én telefon/PC er vert og styrer spillet;
 // serveren videresender bare "presence" (posisjon + vertens spilltilstand) mellom alle i samme rom.
 const http = require('http'), fs = require('fs'), path = require('path');
+const { randomUUID } = require('crypto');
 const { WebSocketServer } = require('ws');
 const PORT = process.env.PORT || 3000;
 const PUB = path.join(__dirname, 'public');
@@ -27,16 +28,23 @@ const newId = () => Math.random().toString(36).slice(2, 9) + (++seq).toString(36
 
 wss.on('connection', ws => {
   let r = null, id = null, rn = null;
+  ws.on('error', () => {}); // ugyldig eller for stor melding: bare denne tilkoblingen lukkes, ikke hele serveren
   ws.isAlive = true; ws.on('pong', () => { ws.isAlive = true; });
   ws.on('message', buf => {
     let m; try { m = JSON.parse(buf); } catch { return; }
+    if (!m || typeof m !== 'object') return;
     if (m.t === 'join' && !r && typeof m.room === 'string' && m.room.length < 40) {
       rn = m.room; r = rooms.get(rn);
       if (!r) { r = { peers: new Map(), gone: [] }; rooms.set(rn, r); }
-      if (r.peers.size >= 60) { ws.send(JSON.stringify({ t: 'full' })); ws.close(); r = null; return; }
-      id = (typeof m.id === 'string' && /^[a-z0-9]{4,20}$/.test(m.id) && !r.peers.has(m.id)) ? m.id : newId();
-      r.peers.set(id, { ws, pres: null, dirty: false });
-      ws.send(JSON.stringify({ t: 'hi', id, peers: [...r.peers].filter(([, v]) => v.pres).map(([k, v]) => [k, v.pres]) }));
+      // Samme spiller tilbake etter nettbrudd: overta plassen selv om den gamle tilkoblingen ikke er oppdaget død ennå.
+      // Nøkkelen er hemmelig for de andre i rommet, så ingen kan ta over plassen til en medspiller.
+      const old = typeof m.id === 'string' ? r.peers.get(m.id) : null, back = !!old && old.key === m.key;
+      if (!back && r.peers.size >= 60) { ws.send(JSON.stringify({ t: 'full' })); ws.close(); r = null; return; }
+      id = back || (typeof m.id === 'string' && /^[a-z0-9]{4,20}$/.test(m.id) && !old) ? m.id : newId();
+      const key = back ? old.key : randomUUID();
+      r.peers.set(id, { ws, key, pres: back ? old.pres : null, dirty: false });
+      if (back) old.ws.terminate();
+      ws.send(JSON.stringify({ t: 'hi', id, key, peers: [...r.peers].filter(([, v]) => v.pres).map(([k, v]) => [k, v.pres]) }));
     } else if (m.t === 'p' && r) {
       const pe = r.peers.get(id);
       if (pe && pe.ws === ws && m.d && typeof m.d === 'object') { pe.pres = m.d; pe.dirty = true; }

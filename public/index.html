@@ -602,7 +602,7 @@ const NO_SERVER=/BYTT-MEG/.test(WS_URL);
 // wake the (possibly sleeping) server as soon as the app opens
 try{if(!NO_SERVER)fetch(WS_URL.replace(/^ws/,'http').replace(/\/ws$/,'/health'),{cache:'no-store'}).catch(()=>{})}catch(e){}
 function wsRoom(){return{join:name=>new Promise((res,rej)=>{if(NO_SERVER){toast('Appen mangler serveradresse (config.js).');rej(new Error('noserver'));return}
-  let ws=null,me=null,peers=new Map(),myP={},hs=[],dead=false,first=true,tries=0;
+  let ws=null,me=null,key=null,peers=new Map(),myP={},hs=[],dead=false,first=true,tries=0;
   const list=()=>{const a=[...peers.entries()].filter(([k])=>k!==me).map(([k,pr])=>({peer:k,sameTab:false,isMe:false,presence:pr||{}}));if(me)a.unshift({peer:me,sameTab:true,isMe:true,presence:myP});return a};
   const fire=()=>{const ps=list();for(const h of hs)try{h({peers:ps,joined:[],left:[],updated:[]})}catch(e){}};
   const api={peers:list,onPeers:h=>{hs.push(h);setTimeout(()=>h({peers:list(),joined:[],left:[],updated:[]}),0);return()=>{hs=hs.filter(x=>x!==h)}},
@@ -612,9 +612,9 @@ function wsRoom(){return{join:name=>new Promise((res,rej)=>{if(NO_SERVER){toast(
   const open=()=>{ws=new WebSocket(WS_URL);
     const to=setTimeout(()=>{if(first){try{ws.close()}catch(e){}}},Math.max(1000,deadline-Date.now()));
     if(first&&!warned){warned=1;setTimeout(()=>{if(first)toast('Vekker serveren … det kan ta opptil ett minutt første gang.')},2500)}
-    ws.onopen=()=>{tries=0;ws.send(JSON.stringify({t:'join',room:name,id:me||undefined}))};
+    ws.onopen=()=>{tries=0;ws.send(JSON.stringify({t:'join',room:name,id:me||undefined,key:key||undefined}))};
     ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(x){return}
-      if(m.t==='hi'){me=m.id;peers=new Map(m.peers);peers.delete(me);if(first){first=false;clearTimeout(to);res(api)}fire();if(myP&&myP.nick)api.presence(myP)}
+      if(m.t==='hi'){me=m.id;key=m.key;peers=new Map(m.peers);peers.delete(me);if(first){first=false;clearTimeout(to);res(api)}fire();if(myP&&myP.nick)api.presence(myP)}
       else if(m.t==='d'){for(const[k,p]of m.u)if(k!==me)peers.set(k,p);for(const k of m.g)peers.delete(k)}
       else if(m.t==='full'){toast('Rommet er fullt')}};
     ws.onclose=()=>{clearTimeout(to);if(first){if(Date.now()<deadline-2500&&!dead){setTimeout(open,2000);return}first=false;rej(new Error('closed'));return}if(!dead&&tries<30){tries++;setTimeout(open,Math.min(4000,400*tries))}}};
@@ -724,7 +724,8 @@ function knockOut(id,how,x,y,f){if(HS.out[id])return;const tn=nowS();if((HS.safe
     pushEv('saved',id,x,y,f);return}HS.out[id]=1;HS.catches++;if(HS.T){HS.sc[HS.T]=(HS.sc[HS.T]||0)+(HS.perCatch||30)}pushEv(how,id,x,y,f)}
 function hostTick(dt){
   const pl=gatherPlayers();for(const p of pl)HS.nk[p.peer]=p.nick;
-  if(HS.ph==='intro'){const ip=gatherPlayers(),sk=ip.filter(p=>p.sk===HS.r).length;HS.skipN=sk;HS.totN=ip.length;
+  if(HS.ph==='intro'){for(const p of pl)if(HS.role[p.peer]===undefined){HS.role[p.peer]='s';HS.sc[p.peer]=0}
+    const ip=gatherPlayers(),sk=ip.filter(p=>p.sk===HS.r).length;HS.skipN=sk;HS.totN=ip.length;
     if((introSkip===HS.r||(ip.length&&sk===ip.length))&&HS.introEnd-nowS()>3)HS.introEnd=nowS()+3;
     HS.left=Math.max(0,HS.introEnd-nowS());if(HS.left<=0){HS.ph='play';HS.startAt=nowS();HS.left=HS.dur}}
   if(HS.ph==='play'){
@@ -787,7 +788,7 @@ function hostTick(dt){
       if(HS.camp[s.id]<10)HS.sc[s.id]=(HS.sc[s.id]||0)+dt*(.3+1.2*Math.min(1,t/HS.dur))}
     const mDone=Math.floor(t/60);if(mDone>(HS.minDone||0)){HS.minDone=mDone;for(const s2 of alive)HS.sc[s2.id]=(HS.sc[s2.id]||0)+20*mDone}
     const total=Object.keys(HS.role).filter(k=>HS.role[k]==='s').length,still=studs.filter(s=>!HS.out[s.id]);
-    if(left<=0||HS.forceEnd||(total>0&&!still.length)){HS.forceEnd=0;HS.ph='end';for(const s of still)HS.sc[s.id]+=150;HS.win=still.length?'s':'t';if(!still.length&&HS.T){HS.winB=100+Math.round(Math.max(0,left));HS.sc[HS.T]=(HS.sc[HS.T]||0)+HS.winB}else HS.winB=0;HS.left=Math.max(0,left);
+    if(left<=0||HS.forceEnd||(total>0&&!still.length)){HS.forceEnd=0;HS.ph='end';for(const s of still)HS.sc[s.id]+=150;HS.surv=still.length;HS.win=still.length?'s':'t';if(!still.length&&HS.T){HS.winB=100+Math.round(Math.max(0,left));HS.sc[HS.T]=(HS.sc[HS.T]||0)+HS.winB}else HS.winB=0;HS.left=Math.max(0,left);
       if(HS.tour){const TT=HS.tour,rk=Object.keys(TT.tot).sort((a,b)=>TT.tot[b].t-TT.tot[a].t);rk.forEach((id,i)=>TT.tot[id].prev=i);
         for(const id of Object.keys(HS.sc)){const e=TT.tot[id]||(TT.tot[id]={nk:HS.nk[id]||'?',t:0,prev:-1,tch:0});e.nk=HS.nk[id]||e.nk;const v=Math.floor(HS.sc[id]);e.t+=v;e.last=v;e.wasT=HS.role[id]==='t';if(e.wasT)e.tch++}
         for(const id of Object.keys(TT.tot))if(HS.sc[id]===undefined)TT.tot[id].last=0;TT.cur++}
@@ -798,7 +799,7 @@ function hostTick(dt){
 }
 function buildPub(){
   const r1=v=>Math.round(v*10)/10;
-  return{ph:HS.ph,r:HS.r,T:HS.T,left:r1(HS.left||0),dur:HS.dur,ammo:HS.ammo,ls:HS.ls,win:HS.win,winB:HS.winB||0,ht:HS.hits?Object.keys(HS.hits).filter(k=>!HS.out[k]):[],tour:HS.tour&&(HS.ph==='end'||HS.ph==='lobby'||HS.ph==='intro')?{n:HS.tour.n,c:HS.tour.cur,tb:Object.keys(HS.tour.tot).sort((a,b)=>HS.tour.tot[b].t-HS.tour.tot[a].t).slice(0,40).map(k=>{const e=HS.tour.tot[k];return[k,e.nk,e.t,e.last||0,e.prev,e.wasT?1:0]})}:(HS.tour?{n:HS.tour.n,c:HS.tour.cur}:null),sf:HS.safe?Object.keys(HS.safe).filter(k=>HS.safe[k]>nowS()):[],sl:HS.slot?Object.keys(HS.slot).filter(k=>HS.slot[k]&&!k.startsWith('bot')).map(k=>[k,HS.slot[k],HS.chg[k]||1]):[],lt:HS.letter?Object.keys(HS.letter):[],
+  return{ph:HS.ph,r:HS.r,T:HS.T,left:r1(HS.left||0),dur:HS.dur,ammo:HS.ammo,ls:HS.ls,win:HS.win,winB:HS.winB||0,sv:HS.surv||0,ht:HS.hits?Object.keys(HS.hits).filter(k=>!HS.out[k]):[],tour:HS.tour&&(HS.ph==='end'||HS.ph==='lobby'||HS.ph==='intro')?{n:HS.tour.n,c:HS.tour.cur,tb:Object.keys(HS.tour.tot).sort((a,b)=>HS.tour.tot[b].t-HS.tour.tot[a].t).slice(0,40).map(k=>{const e=HS.tour.tot[k];return[k,e.nk,e.t,e.last||0,e.prev,e.wasT?1:0]})}:(HS.tour?{n:HS.tour.n,c:HS.tour.cur}:null),sf:HS.safe?Object.keys(HS.safe).filter(k=>HS.safe[k]>nowS()):[],sl:HS.slot?Object.keys(HS.slot).filter(k=>HS.slot[k]&&!k.startsWith('bot')).map(k=>[k,HS.slot[k],HS.chg[k]||1]):[],lt:HS.letter?Object.keys(HS.letter):[],
     lk:HS.locks?HS.locks.map(l=>[l.i,r1(l.until-(nowS()-HS.startAt))]):[],tl:HS.tlocks?HS.tlocks.map(l=>[l.i,r1(l.until-(nowS()-HS.startAt))]):[],cart:HS.cart&&HS.ph==='play'?[r1(HS.cart.x),r1(HS.cart.y),HS.cart.hz?1:0]:null,dark:r1(HS.dark||0),sens:HS.sensors?HS.sensors.map(q=>[r1(q.x),r1(q.y)]):[],skN:HS.skipN||0,toN:HS.totN||0,
     items:HS.items.slice(0,24).map(i=>[i.id,CODE[i.t],r1(i.x),r1(i.y),i.f]),
     out:Object.keys(HS.out),
@@ -1254,7 +1255,7 @@ function showIntro(){ui='intro';banner.hidden=true;overlay.hidden=false;
     isHost=false;ui='lobby';overlay.hidden=true;spawnSelf({ph:'lobby'});hostMissing=0};
 }
 const BADW=['faen','fuck','fuk','shit','dritt','hore','horer','kuk','fitte','pikk','penis','vagina','neger','nigg','nigga','homo','jævl','javl','satan','helvete','bitch','cunt','porn','sex','rasshøl','rasshol','pule','knull','hitler','nazi','dick','cock','pussy','whore','slut','fag','retard','mongo','idiot','kukk','balle','ballesekk','tisse','bæsj'];
-function badNick(n){const s=String(n).toLowerCase().replace(/[0@]/g,'o').replace(/[1!|]/g,'i').replace(/3/g,'e').replace(/4/g,'a').replace(/5|\$/g,'s').replace(/[^a-zæøå]/g,'');return BADW.some(w=>s.includes(w))}
+function badNick(n){const s=String(n).toLowerCase().replace(/[0@]/g,'o').replace(/[1!|]/g,'i').replace(/3/g,'e').replace(/4/g,'a').replace(/5|\$/g,'s').replace(/[^a-zæøå]/g,'');return BADW.some(w=>w==='hore'||w==='horer'?/(^|[^t])hore/.test(s):w==='fag'?s==='fag':s.includes(w))}
 function audioOn(){if(!ac){try{ac=new (window.AudioContext||window.webkitAudioContext)()}catch(e){}}if(ac&&ac.state==='suspended')ac.resume()}
 async function beginHost(online){if(!nick){toast('Skriv et kallenavn først');const ni=$('nickIn');if(ni){ni.classList.add('need');ni.focus();setTimeout(()=>ni.classList.remove('need'),1600)}return}if(badNick(nick)){toast('Velg et annet kallenavn');return}audioOn();
   if(online){const hb=$('host');if(hb){if(hb.disabled)return;hb.disabled=true;hb.textContent='KOBLER TIL …'}
@@ -1284,10 +1285,10 @@ let endShown=-1;
 function standingsHTML(tb,final){return`<ol class="board">${tb.slice(0,14).map((e,i)=>{const mv=e[4]<0?'<small>ny</small>':e[4]>i?`<small style="color:#62d48c">▲${e[4]-i}</small>`:e[4]<i?`<small style="color:#ff8a70">▼${i-e[4]}</small>`:'<small>–</small>';
   const medal=final&&i<3?['🥇','🥈','🥉'][i]+' ':'';return`<li class="${e[0]===myPeer?'me':''}"><span>${i+1}</span><span>${medal}${esc(e[1])}${e[5]?' <small>(lærer)</small>':''} ${final?'':mv}</span><span>${e[2]} <small>+${e[3]}</small></span></li>`}).join('')}</ol>`}
 function showEnd(H){if(endShown===H.r)return;endShown=H.r;overlay.hidden=false;
-  const st=students(H).slice().sort((a,b)=>b[2]-a[2]),tN=nameOf(H,H.T),caught=st.filter(s=>isOut(H,s[0])).length,me=st.findIndex(s=>s[0]===myPeer);
+  const st=students(H).slice().sort((a,b)=>b[2]-a[2]),tN=nameOf(H,H.T),caught=st.filter(s=>isOut(H,s[0])).length,surv=num(H.sv),me=st.findIndex(s=>s[0]===myPeer);
   const T=H.tour&&H.tour.tb?H.tour:null,fin=T&&T.c>=T.n;
   overlay.innerHTML=`<div class="card"><div class="sub">${T?`RUNDE ${T.c} AV ${T.n}`:'RUNDE '+H.r} · ${H.win==='t'?'LÆREREN VANT':'ELEVENE VANT'}</div>
-  <h2>${fin?'Turneringen er ferdig!':H.win==='t'?`${esc(tN)} tok alle!`:`${st.length-caught} elev${st.length-caught===1?'':'er'} klarte seg!`}</h2>
+  <h2>${fin?'Turneringen er ferdig!':H.win==='t'?`${esc(tN)} tok alle!`:`${surv} elev${surv===1?'':'er'} klarte seg!`}</h2>
   <p class="note">Læreren tok ${caught} av ${st.length} og fikk ${scoreOf(H,H.T)} poeng${num(H.winB)>0?` (inkl. seiersbonus +${H.winB})`:''}.${me>=0?` Du ble nr. ${me+1} denne runden.`:''}</p>
   ${T?`<div class="tabs"><button class="tab on" id="tabTot">${fin?'RESULTAT':'SAMMENLAGT'}</button><button class="tab" id="tabRnd">DENNE RUNDEN</button></div><div id="endBody">${standingsHTML(T.tb,fin)}</div>`
    :`<ol class="board">${st.slice(0,12).map((s,i)=>`<li class="${s[0]===myPeer?'me':''}"><span>${i+1}</span><span>${esc(s[1])}${isOut(H,s[0])?' <small>tatt</small>':' <small>klarte seg</small>'}</span><span>${s[2]}</span></li>`).join('')}</ol>`}
@@ -1305,7 +1306,7 @@ function syncUI(H){
   if(ui==='intro')return;
   if(H&&H.ph==='intro'){if(isHost&&ui==='lobby')ui='play';overlay.hidden=true;endShown=-1;if(introSkip===H.r&&timeLeft(H)>3.2){banner.hidden=false;banner.innerHTML=`<span>Venter på at alle hopper over filmen (<b>${num(H.skN)}/${num(H.toN)}</b>)… ellers starter spillet om <b>${Math.ceil(timeLeft(H))}</b> sek.</span>`}else banner.hidden=true;return}
   if(!H){banner.hidden=false;banner.innerHTML=hostMissing>6?`<span>Fant ikke spillet med kode <b>${esc(code)}</b>. Er verten fortsatt der?</span><button id="bk">TILBAKE</button>`:`<span>Kobler til spill <b>${esc(code)}</b>…</span>`;
-    const bk=$('bk');if(bk)bk.onclick=()=>{if(nroom)nroom.leave().catch(()=>{});nroom=null;showIntro()};return}
+    const bk=$('bk');if(bk)bk.onclick=leaveGame;return}
   if(H.ph==='lobby'){if(isHost){if(!overlay.hidden)renderHostLobby();banner.hidden=!overlay.hidden;if(!banner.hidden){banner.innerHTML=`<span>Kode <b>${esc(code||'–')}</b> · ${(H.lob||[]).length} spillere</span><button id="sl">VIS LOBBY</button>`;$('sl').onclick=()=>{banner.hidden=true;showHostLobby()}}}
     else{overlay.hidden=true;banner.hidden=false;banner.innerHTML=`<span>Venter på at verten starter… Kode <b>${esc(code)}</b> · ${(H.lob||[]).length} spillere. Gå rundt og bli kjent med hotellet!</span>`}endShown=-1;return}
   if(H.ph==='play'){if(isHost&&ui==='lobby'){ui='play'}overlay.hidden=true;const out=isOut(H,myPeer);
