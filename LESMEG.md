@@ -22,7 +22,7 @@ Mappen inneholder alt som trengs for å kjøre spillet på en vanlig nettadresse
 ## Bruk i klassen
 
 - Gratisversjonen sover etter 15 min uten bruk. Åpne lenken 5 minutter før timen, så er den våken (første lasting tar opptil 1 minutt).
-- Læreren åpner lenken på PC-en (gjerne på storskjerm), skriver navn og trykker **LAG SPILL**. Fjern haken for **Jeg spiller selv** hvis PC-en bare skal vise spillet.
+- Læreren åpner lenken på PC-en (gjerne på storskjerm), skriver navn og trykker **LAG SPILL**. Fjern haken for **Jeg spiller selv** hvis PC-en bare skal vise spillet. Da får du storskjermvisningen: hele hotellet, topplisten og koden i stort format. Trykk **FULLSKJERM** nede til høyre.
 - Elevene åpner samme lenke på mobilen, skriver kallenavn og den 4-sifrede koden.
 - PC-en som lager spillet styrer hele runden, så den må stå på og være åpen hele tiden.
 - Tips: lag en QR-kode av lenken, så slipper elevene å skrive den.
